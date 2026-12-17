@@ -1,0 +1,58 @@
+# 倉庫主檔：每日應回報的倉庫、寄件者、ERP 庫別對應。
+# 本檔所有倉庫、網域與庫別均為虛構示範資料。
+#
+# status
+#   active   已建立來源，每日應到；當日沒收到即列為缺件。
+#   pending  主檔有列、但來源尚未建立。屬待釐清事項，不算缺件。
+
+[report_date]
+# 報表日期先從信件主旨擷取（支援 2026-12-16、2026/12/16、20261216），取不到才用寄件日。
+subject_pattern = '(20\d{2})[-/.]?(\d{2})[-/.]?(\d{2})'
+
+[erp]
+# 示範用的模擬 ERP（SQLite）。接正式 ERP 時改寫 invhub/erp.py 的連接器即可。
+type = "sqlite_mock"
+# 未對應到任何倉庫的 ERP 庫別（例如委外加工庫），不參與比對、另外列出。
+
+[[warehouse]]
+code = "WH-A"
+name = "青松物流"
+status = "active"
+senders = ["reports@qingsong-3pl.example"]
+erp_locations = ["L100"]
+
+[[warehouse]]
+code = "WH-B"
+name = "藍海倉儲"
+status = "active"
+senders = ["noreply@bluesea-wms.example"]
+erp_locations = ["L200"]
+
+[[warehouse]]
+code = "WH-C"
+name = "北辰供應鏈"
+status = "active"
+senders = ["wms@beichen-scm.example"]
+erp_locations = ["L300"]
+
+[[warehouse]]
+code = "WH-D"
+name = "白鷺快倉"
+status = "active"
+senders = ["stock@egret-hub.example"]
+erp_locations = ["L400"]
+kinds = ["stock"]          # 只寄庫存，不寄進出明細
+
+[[warehouse]]
+code = "WH-E"
+name = "遠山物流"
+status = "active"
+senders = ["edi@yuanshan-log.example"]
+erp_locations = ["L500"]
+
+[[warehouse]]
+code = "WH-F"
+name = "南風冷鏈"
+status = "pending"
+senders = []
+erp_locations = ["L600"]

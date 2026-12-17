@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>多倉庫進銷存儀表板（Demo）</title>
+<style>
+.viz-root {
+  color-scheme: light;
+  --page: #f9f9f9; --surface-1: #ffffff;
+  --text-primary: #191919; --text-secondary: #666666;
+  --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,0.10);
+  --series-1: #257de0; --series-2: #f47230; --series-3: #00b894; --series-4: #f2a600; --series-5: #ee7fac;
+  --good: #0aac23; --critical: #dc3c3d; --serious: #f18a59;
+  --wash: rgba(37,125,224,0.08);
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface-1: #191919;
+    --text-primary: #efefef; --text-secondary: #9c9c9c;
+    --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
+    --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05; --series-5: #e24d8b;
+    --wash: rgba(51,140,237,0.14);
+  }
+}
+:root[data-theme="dark"] .viz-root {
+  color-scheme: dark;
+  --page: #0b0b0b; --surface-1: #191919;
+  --text-primary: #efefef; --text-secondary: #9c9c9c;
+  --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
+  --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05; --series-5: #e24d8b;
+  --wash: rgba(51,140,237,0.14);
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+.viz-root {
+  min-height: 100vh; background: var(--page); color: var(--text-primary);
+  font: 14px/1.5 system-ui, -apple-system, "Segoe UI", "Microsoft JhengHei", sans-serif;
+}
+main { max-width: 1180px; margin: 0 auto; padding: 28px 20px 48px; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; margin-bottom: 4px; }
+h1 { font-size: 22px; margin: 0; font-weight: 650; }
+.sub { color: var(--text-secondary); }
+.banner { margin: 10px 0 22px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px;
+  background: var(--surface-1); color: var(--text-secondary); font-size: 13px; }
+.grid { display: grid; gap: 16px; grid-template-columns: repeat(12, 1fr); }
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; min-width: 0; }
+.span-12 { grid-column: span 12; } .span-7 { grid-column: span 7; } .span-5 { grid-column: span 5; }
+.span-6 { grid-column: span 6; }
+@media (max-width: 900px) { .span-7, .span-5, .span-6 { grid-column: span 12; } }
+h2 { font-size: 15px; margin: 0 0 2px; font-weight: 650; }
+.card > .sub { font-size: 12.5px; margin: 0 0 12px; }
+.tiles { display: grid; gap: 16px; grid-template-columns: repeat(5, 1fr); margin-bottom: 16px; }
+@media (max-width: 900px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
+.tile .label { color: var(--text-secondary); font-size: 12.5px; }
+.tile .value { font-size: 28px; font-weight: 650; margin-top: 2px; }
+.tile .note { color: var(--text-secondary); font-size: 12px; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { text-align: left; font-weight: 600; color: var(--text-secondary); border-bottom: 1px solid var(--axis); padding: 6px 8px; white-space: nowrap; }
+td { border-bottom: 1px solid var(--grid); padding: 6px 8px; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.state { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.state i { font-style: normal; display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%;
+  font-size: 11px; color: #fff; font-weight: 700; }
+.state.arrived i { background: var(--good); } .state.missing i { background: var(--critical); }
+.state.pending i { background: var(--axis); color: var(--text-primary); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 8px; font-size: 12.5px; color: var(--text-secondary); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend b { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.chart { position: relative; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart text { fill: var(--text-secondary); font-size: 11px; font-variant-numeric: tabular-nums; }
+.tip { position: absolute; pointer-events: none; background: var(--surface-1); border: 1px solid var(--border);
+  border-radius: 8px; padding: 8px 10px; font-size: 12.5px; box-shadow: 0 4px 16px rgba(0,0,0,0.12);
+  white-space: nowrap; opacity: 0; transition: opacity .08s; z-index: 2; }
+.tip .t { font-weight: 600; margin-bottom: 4px; }
+.tip .r { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+.tip .r span { display: inline-flex; align-items: center; gap: 6px; }
+.tip b { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
+details { margin-top: 10px; font-size: 13px; }
+summary { cursor: pointer; color: var(--text-secondary); }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+select, input { font: inherit; font-size: 13px; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--axis);
+  background: var(--surface-1); color: var(--text-primary); }
+.scroll { max-height: 360px; overflow: auto; }
+.empty { color: var(--text-secondary); padding: 8px 0; }
+.pos { color: var(--text-primary); }
+</style>
+</head>
+<body>
+<div class="viz-root">
+<main>
+  <header>
+    <h1>多倉庫進銷存儀表板</h1>
+    <span class="sub" id="meta"></span>
+  </header>
+  <div class="banner">示範資料：本頁所有倉庫、客戶、料號與數量皆為虛構，由 <code>python -m invhub demo</code> 產生。</div>
+
+  <section class="tiles" id="tiles"></section>
+
+  <section class="grid">
+    <div class="card span-5">
+      <h2>今日到件狀況</h2>
+      <p class="sub">依倉庫主檔判定應到清單；「待建立」為主檔有列、來源尚未設定</p>
+      <table id="arrivals"></table>
+    </div>
+    <div class="card span-7">
+      <h2>各倉庫存總量</h2>
+      <p class="sub">每日報表的庫存數量加總；斷線表示當天沒有收到報表</p>
+      <div class="legend" id="trend-legend"></div>
+      <div class="chart" id="trend"></div>
+      <details><summary>以表格檢視</summary><div class="scroll" id="trend-table"></div></details>
+    </div>
+
+    <div class="card span-6">
+      <h2>每日進出數量</h2>
+      <p class="sub">所有倉庫合計（只寄庫存的倉庫不含在內）</p>
+      <div class="legend" id="flow-legend"></div>
+      <div class="chart" id="flow"></div>
+      <details><summary>以表格檢視</summary><div class="scroll" id="flow-table"></div></details>
+    </div>
+    <div class="card span-6">
+      <h2>ERP 比對結果</h2>
+      <p class="sub" id="recon-sub"></p>
+      <div class="legend" id="recon-legend"></div>
+      <div class="chart" id="recon"></div>
+      <details><summary>以表格檢視</summary><div class="scroll" id="recon-table"></div></details>
+    </div>
+
+    <div class="card span-12">
+      <h2>差異明細</h2>
+      <p class="sub">倉庫回報與 ERP 不一致的料號，依差異絕對值排序。差異＝倉庫數量 − ERP 數量</p>
+      <div class="filters">
+        <select id="f-status"><option value="">全部結果</option></select>
+        <select id="f-wh"><option value="">全部倉庫</option></select>
+        <input id="f-q" type="search" placeholder="搜尋料號">
+      </div>
+      <div class="scroll" id="diff-table"></div>
+    </div>
+
+    <div class="card span-6">
+      <h2>不明寄件者</h2>
+      <p class="sub">不在倉庫主檔中的來信；可能是新倉庫，也可能與報表無關</p>
+      <div id="unknown"></div>
+    </div>
+    <div class="card span-6">
+      <h2>解析問題</h2>
+      <p class="sub">無法辨識的工作表、找不到標題列、無法解析的數量等</p>
+      <div id="issues"></div>
+    </div>
+  </section>
+</main>
+</div>
+
+<script>
+const DATA = {"as_of": "2026-12-16", "generated_at": "2026-12-17 11:17", "warehouses": [{"code": "WH-A", "name": "青松物流"}, {"code": "WH-B", "name": "藍海倉儲"}, {"code": "WH-C", "name": "北辰供應鏈"}, {"code": "WH-D", "name": "白鷺快倉"}, {"code": "WH-E", "name": "遠山物流"}, {"code": "WH-F", "name": "南風冷鏈"}], "status_labels": {"match": "一致", "qty_mismatch": "數量不符", "erp_only": "僅 ERP 有", "wh_only": "僅倉庫有"}, "arrivals": [{"code": "WH-A", "name": "青松物流", "state": "arrived", "last_report": "2026-12-16"}, {"code": "WH-B", "name": "藍海倉儲", "state": "arrived", "last_report": "2026-12-16"}, {"code": "WH-C", "name": "北辰供應鏈", "state": "arrived", "last_report": "2026-12-16"}, {"code": "WH-D", "name": "白鷺快倉", "state": "arrived", "last_report": "2026-12-16"}, {"code": "WH-E", "name": "遠山物流", "state": "missing", "last_report": "2026-12-14"}, {"code": "WH-F", "name": "南風冷鏈", "state": "pending", "last_report": null}], "kpi": {"arrived": 4, "expected": 5, "inbound_lines": 11, "inbound_qty": 11750.0, "outbound_lines": 10, "outbound_qty": 8050.0, "stock_qty": 294100.0, "match_rate": 0.717948717948718, "items_compared": 78}, "trend": {"dates": ["2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06", "2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13", "2026-12-14", "2026-12-15", "2026-12-16"], "series": [{"code": "WH-A", "name": "青松物流", "values": [43500.0, 42450.0, 45400.0, 48600.0, 47500.0, 48250.0, 53000.0, 56400.0, 55050.0, 56200.0, 56450.0, 56400.0, 57700.0, 57500.0]}, {"code": "WH-B", "name": "藍海倉儲", "values": [50650.0, 51600.0, 50950.0, 52400.0, 50600.0, 50550.0, 49950.0, 50200.0, 51800.0, 53500.0, 56500.0, 58200.0, 60400.0, 60200.0]}, {"code": "WH-C", "name": "北辰供應鏈", "values": [73000.0, 76400.0, 75150.0, 76900.0, 78100.0, 79700.0, 83850.0, 87400.0, 88250.0, 91850.0, 92250.0, 95150.0, 94300.0, 98400.0]}, {"code": "WH-D", "name": "白鷺快倉", "values": [65750.0, 65150.0, 67050.0, 66600.0, 66200.0, 67850.0, 67700.0, 65700.0, 68950.0, 71650.0, 71500.0, 72750.0, 77750.0, 78000.0]}, {"code": "WH-E", "name": "遠山物流", "values": [51900.0, 53450.0, 54850.0, 58800.0, 57900.0, 57650.0, 58100.0, 55550.0, 55950.0, 56100.0, 57300.0, 58950.0, null, null]}]}, "flow": {"dates": ["2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06", "2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13", "2026-12-14", "2026-12-15", "2026-12-16"], "inbound": [15250.0, 15800.0, 15200.0, 21450.0, 13550.0, 12600.0, 17250.0, 19050.0, 17950.0, 20800.0, 18350.0, 16000.0, 11100.0, 11750.0], "outbound": [13900.0, 10950.0, 12750.0, 11100.0, 16150.0, 10550.0, 8500.0, 14400.0, 16450.0, 12550.0, 15150.0, 9800.0, 8450.0, 8050.0]}, "recon": {"by_wh": [{"code": "WH-A", "name": "青松物流", "match": 13, "qty_mismatch": 3, "erp_only": 2, "wh_only": 1}, {"code": "WH-B", "name": "藍海倉儲", "match": 16, "qty_mismatch": 1, "erp_only": 2, "wh_only": 1}, {"code": "WH-C", "name": "北辰供應鏈", "match": 15, "qty_mismatch": 1, "erp_only": 2, "wh_only": 1}, {"code": "WH-D", "name": "白鷺快倉", "match": 12, "qty_mismatch": 1, "erp_only": 2, "wh_only": 5}], "rows": [{"warehouse": "WH-D", "item_no": "PN-10033", "wh_qty": 8950.0, "erp_qty": null, "diff": 8950.0, "status": "wh_only"}, {"warehouse": "WH-B", "item_no": "PN10039", "wh_qty": 6600.0, "erp_qty": null, "diff": 6600.0, "status": "wh_only"}, {"warehouse": "WH-D", "item_no": "PN-10030", "wh_qty": 4500.0, "erp_qty": null, "diff": 4500.0, "status": "wh_only"}, {"warehouse": "WH-C", "item_no": "pn 10042", "wh_qty": 3500.0, "erp_qty": null, "diff": 3500.0, "status": "wh_only"}, {"warehouse": "WH-D", "item_no": "PN-10001", "wh_qty": 3300.0, "erp_qty": null, "diff": 3300.0, "status": "wh_only"}, {"warehouse": "WH-D", "item_no": "PN-10025", "wh_qty": 3250.0, "erp_qty": null, "diff": 3250.0, "status": "wh_only"}, {"warehouse": "WH-A", "item_no": "PN-10025", "wh_qty": 2500.0, "erp_qty": null, "diff": 2500.0, "status": "wh_only"}, {"warehouse": "WH-D", "item_no": "PN-10005", "wh_qty": 2300.0, "erp_qty": null, "diff": 2300.0, "status": "wh_only"}, {"warehouse": "WH-A", "item_no": "PN-10036", "wh_qty": null, "erp_qty": 950.0, "diff": -950.0, "status": "erp_only"}, {"warehouse": "WH-C", "item_no": "PN-10040", "wh_qty": null, "erp_qty": 900.0, "diff": -900.0, "status": "erp_only"}, {"warehouse": "WH-C", "item_no": "PN-10018", "wh_qty": null, "erp_qty": 750.0, "diff": -750.0, "status": "erp_only"}, {"warehouse": "WH-D", "item_no": "PN-10013", "wh_qty": null, "erp_qty": 750.0, "diff": -750.0, "status": "erp_only"}, {"warehouse": "WH-A", "item_no": "PN-10031", "wh_qty": null, "erp_qty": 500.0, "diff": -500.0, "status": "erp_only"}, {"warehouse": "WH-B", "item_no": "PN-10044", "wh_qty": null, "erp_qty": 500.0, "diff": -500.0, "status": "erp_only"}, {"warehouse": "WH-D", "item_no": "PN-10011", "wh_qty": 2300.0, "erp_qty": 1850.0, "diff": 450.0, "status": "qty_mismatch"}, {"warehouse": "WH-A", "item_no": "PN-10015", "wh_qty": 4750.0, "erp_qty": 4450.0, "diff": 300.0, "status": "qty_mismatch"}, {"warehouse": "WH-B", "item_no": "PN-10030", "wh_qty": 2000.0, "erp_qty": 2200.0, "diff": -200.0, "status": "qty_mismatch"}, {"warehouse": "WH-B", "item_no": "PN-10032", "wh_qty": null, "erp_qty": 200.0, "diff": -200.0, "status": "erp_only"}, {"warehouse": "WH-C", "item_no": "PN-10030", "wh_qty": 7650.0, "erp_qty": 7500.0, "diff": 150.0, "status": "qty_mismatch"}, {"warehouse": "WH-D", "item_no": "PN-10016", "wh_qty": null, "erp_qty": 150.0, "diff": -150.0, "status": "erp_only"}, {"warehouse": "WH-A", "item_no": "PN-10011", "wh_qty": 6100.0, "erp_qty": 6000.0, "diff": 100.0, "status": "qty_mismatch"}, {"warehouse": "WH-A", "item_no": "PN-10038", "wh_qty": 5600.0, "erp_qty": 5550.0, "diff": 50.0, "status": "qty_mismatch"}]}, "unknown": [{"sender": "sales@random-vendor.example", "subject": "年終倉儲優惠方案 2026-12-16", "report_date": "2026-12-16"}], "issues": [{"warehouse": "WH-E", "report_date": "2026-12-12", "sheet": "存貨", "message": "第 3 列數量無法解析（'待確認'），已略過"}]};
+const fmt = n => n == null ? "—" : Number(n).toLocaleString("zh-TW", { maximumFractionDigits: 0 });
+const fmtSigned = n => n == null ? "—" : (n > 0 ? "+" : "") + fmt(n);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const $ = id => document.getElementById(id);
+const NS = "http://www.w3.org/2000/svg";
+const css = v => getComputedStyle(document.querySelector(".viz-root")).getPropertyValue(v).trim();
+// 顏色跟著倉庫走（依主檔順序），不跟排名走
+const whColor = code => `var(--series-${DATA.warehouses.findIndex(w => w.code === code) + 1})`;
+const STATUS_ORDER = ["match", "qty_mismatch", "erp_only", "wh_only"];
+const statusColor = s => `var(--series-${STATUS_ORDER.indexOf(s) + 1})`;
+
+function el(tag, attrs = {}, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function niceMax(v) {
+  if (!v) return 1;
+  const p = Math.pow(10, Math.floor(Math.log10(v))), m = v / p;
+  return ([1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find(s => m <= s)) * p;
+}
+function shortNum(v) {
+  if (v >= 1e6) return (v / 1e6).toFixed(v % 1e6 ? 1 : 0) + "M";
+  if (v >= 1e3) return (v / 1e3).toFixed(v % 1e3 ? 1 : 0) + "K";
+  return String(v);
+}
+function legend(target, items) {
+  $(target).innerHTML = items.map(i => `<span><b style="background:${i.color}"></b>${esc(i.label)}</span>`).join("");
+}
+function tipFor(container) {
+  const t = document.createElement("div");
+  t.className = "tip";
+  container.appendChild(t);
+  return {
+    show(html, x, y) {
+      t.innerHTML = html; t.style.opacity = 1;
+      const w = container.clientWidth, tw = t.offsetWidth;
+      t.style.left = Math.min(Math.max(0, x + 14), w - tw) + "px";
+      t.style.top = Math.max(0, y - t.offsetHeight - 10) + "px";
+    },
+    hide() { t.style.opacity = 0; },
+  };
+}
+function table(target, head, rows, numCols = []) {
+  if (!rows.length) { $(target).innerHTML = `<div class="empty">沒有資料</div>`; return; }
+  const th = head.map((h, i) => `<th class="${numCols.includes(i) ? "num" : ""}">${esc(h)}</th>`).join("");
+  const tb = rows.map(r => "<tr>" + r.map((c, i) =>
+    `<td class="${numCols.includes(i) ? "num" : ""}">${c}</td>`).join("") + "</tr>").join("");
+  $(target).innerHTML = `<table><thead><tr>${th}</tr></thead><tbody>${tb}</tbody></table>`;
+}
+// 只圓上端（資料端），底部貼齊基線
+function topRounded(x, y, w, h, r) {
+  r = Math.min(r, w / 2, h);
+  return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
+}
+function rightRounded(x, y, w, h, r) {
+  r = Math.min(r, h / 2, w);
+  return `M${x},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h - r}Q${x + w},${y + h} ${x + w - r},${y + h}H${x}Z`;
+}
+function axes(svg, W, H, M, max) {
+  // 選一個讓刻度落在整數（1、2、2.5、5 × 10ⁿ）的刻度數
+  const round = v => [1, 2, 2.5, 5, 10].some(s => Math.abs(v / Math.pow(10, Math.floor(Math.log10(v))) - s) < 1e-9);
+  const ticks = [4, 5, 3, 6].find(t => round(max / t)) || 4;
+  for (let i = 0; i <= ticks; i++) {
+    const v = max / ticks * i, y = H - M.b - (H - M.t - M.b) * i / ticks;
+    el("line", { x1: M.l, x2: W - M.r, y1: y, y2: y, stroke: i ? "var(--grid)" : "var(--axis)", "stroke-width": 1 }, svg);
+    el("text", { x: M.l - 8, y: y + 4, "text-anchor": "end" }, svg).textContent = shortNum(v);
+  }
+}
+
+// ---------------------------------------------------------------- 標頭與指標
+function renderHeader() {
+  $("meta").textContent = DATA.as_of
+    ? `報表日期 ${DATA.as_of}　·　產生於 ${DATA.generated_at}` : "尚無資料";
+  if (!DATA.as_of) return;
+  const k = DATA.kpi;
+  const tiles = [
+    ["當日回報倉庫", `${k.arrived} / ${k.expected}`, k.arrived < k.expected ? `${k.expected - k.arrived} 家缺件` : "全數到齊"],
+    ["進貨", fmt(k.inbound_qty), `${fmt(k.inbound_lines)} 筆明細`],
+    ["出庫", fmt(k.outbound_qty), `${fmt(k.outbound_lines)} 筆明細`],
+    ["庫存總量", fmt(k.stock_qty), "當日回報倉庫合計"],
+    ["ERP 一致率", k.match_rate == null ? "—" : (k.match_rate * 100).toFixed(1) + "%", `${fmt(k.items_compared)} 個料號比對`],
+  ];
+  $("tiles").innerHTML = tiles.map(([l, v, n]) =>
+    `<div class="card tile"><div class="label">${l}</div><div class="value">${v}</div><div class="note">${n}</div></div>`).join("");
+}
+
+function renderArrivals() {
+  const label = { arrived: ["✓", "已到"], missing: ["✕", "缺件"], pending: ["…", "待建立"] };
+  const rows = DATA.arrivals.map(a => {
+    const [icon, text] = label[a.state];
+    return [`${esc(a.code)}　${esc(a.name)}`, `<span class="state ${a.state}"><i>${icon}</i>${text}</span>`,
+            esc(a.last_report || "—")];
+  });
+  table("arrivals", ["倉庫", "狀態", "最後一份報表"], rows);
+}
+
+// ---------------------------------------------------------------- 庫存趨勢（折線＋十字準線）
+function renderTrend() {
+  const { dates, series } = DATA.trend;
+  legend("trend-legend", series.map(s => ({ label: `${s.code} ${s.name}`, color: whColor(s.code) })));
+  const W = 720, H = 260, M = { t: 10, r: 16, b: 28, l: 48 };
+  const box = $("trend"), svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "各倉庫存總量折線圖" }, box);
+  const max = niceMax(Math.max(...series.flatMap(s => s.values.filter(v => v != null))));
+  axes(svg, W, H, M, max);
+  const x = i => M.l + (W - M.l - M.r) * (dates.length === 1 ? 0.5 : i / (dates.length - 1));
+  const y = v => H - M.b - (H - M.t - M.b) * v / max;
+  const step = Math.ceil(dates.length / 7);
+  dates.forEach((d, i) => {
+    if ((dates.length - 1 - i) % step === 0)   // 從最後一天往回取，確保最新日期有標籤
+      el("text", { x: x(i), y: H - 8, "text-anchor": "middle" }, svg).textContent = d.slice(5);
+  });
+  for (const s of series) {
+    let path = "", pen = false;
+    s.values.forEach((v, i) => {
+      if (v == null) { pen = false; return; }
+      path += (pen ? "L" : "M") + x(i) + "," + y(v); pen = true;
+    });
+    el("path", { d: path, fill: "none", stroke: whColor(s.code), "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }, svg);
+  }
+  const cross = el("line", { y1: M.t, y2: H - M.b, stroke: "var(--axis)", "stroke-width": 1, opacity: 0 }, svg);
+  const dots = series.map(s => el("circle", { r: 4.5, fill: whColor(s.code), stroke: "var(--surface-1)", "stroke-width": 2, opacity: 0 }, svg));
+  const hit = el("rect", { x: M.l, y: M.t, width: W - M.l - M.r, height: H - M.t - M.b, fill: "transparent" }, svg);
+  const tip = tipFor(box);
+  hit.addEventListener("pointermove", e => {
+    const r = svg.getBoundingClientRect(), px = (e.clientX - r.left) * W / r.width;
+    const i = Math.max(0, Math.min(dates.length - 1, Math.round((px - M.l) / (W - M.l - M.r) * (dates.length - 1))));
+    cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("opacity", 1);
+    series.forEach((s, k) => {
+      const v = s.values[i];
+      dots[k].setAttribute("opacity", v == null ? 0 : 1);
+      if (v != null) { dots[k].setAttribute("cx", x(i)); dots[k].setAttribute("cy", y(v)); }
+    });
+    tip.show(`<div class="t">${dates[i]}</div>` + series.map(s =>
+      `<div class="r"><span><b style="background:${whColor(s.code)}"></b>${esc(s.code)} ${esc(s.name)}</span><span>${s.values[i] == null ? "未收到" : fmt(s.values[i])}</span></div>`).join(""),
+      x(i) * r.width / W, e.clientY - box.getBoundingClientRect().top);
+  });
+  hit.addEventListener("pointerleave", () => { tip.hide(); cross.setAttribute("opacity", 0); dots.forEach(d => d.setAttribute("opacity", 0)); });
+  table("trend-table", ["日期", ...series.map(s => s.code)],
+    dates.map((d, i) => [d, ...series.map(s => fmt(s.values[i]))]), series.map((_, i) => i + 1));
+}
+
+// ---------------------------------------------------------------- 每日進出（分組長條）
+function renderFlow() {
+  const { dates, inbound, outbound } = DATA.flow;
+  const sets = [{ label: "進貨", values: inbound, color: "var(--series-1)" }, { label: "出庫", values: outbound, color: "var(--series-2)" }];
+  legend("flow-legend", sets);
+  const W = 560, H = 240, M = { t: 10, r: 8, b: 28, l: 44 };
+  const box = $("flow"), svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "每日進出數量長條圖" }, box);
+  const max = niceMax(Math.max(...inbound, ...outbound));
+  axes(svg, W, H, M, max);
+  const band = (W - M.l - M.r) / dates.length, gap = 2, bw = Math.min(14, (band * 0.7 - gap) / 2);
+  const tip = tipFor(box);
+  const step = Math.ceil(dates.length / 7);
+  dates.forEach((d, i) => {
+    const cx = M.l + band * (i + 0.5);
+    if ((dates.length - 1 - i) % step === 0)   // 從最後一天往回取，確保最新日期有標籤
+      el("text", { x: cx, y: H - 8, "text-anchor": "middle" }, svg).textContent = d.slice(5);
+    sets.forEach((s, k) => {
+      const v = s.values[i], h = (H - M.t - M.b) * v / max, x0 = cx - bw - gap / 2 + k * (bw + gap);
+      if (v > 0) el("path", { d: topRounded(x0, H - M.b - h, bw, h, 4), fill: s.color }, svg);
+    });
+    const hit = el("rect", { x: cx - band / 2, y: M.t, width: band, height: H - M.t - M.b, fill: "transparent" }, svg);
+    hit.addEventListener("pointermove", e => {
+      const r = svg.getBoundingClientRect();
+      hit.setAttribute("fill", "var(--wash)");
+      tip.show(`<div class="t">${d}</div>` + sets.map(s =>
+        `<div class="r"><span><b style="background:${s.color}"></b>${s.label}</span><span>${fmt(s.values[i])}</span></div>`).join(""),
+        cx * r.width / W, e.clientY - box.getBoundingClientRect().top);
+    });
+    hit.addEventListener("pointerleave", () => { hit.setAttribute("fill", "transparent"); tip.hide(); });
+  });
+  table("flow-table", ["日期", "進貨", "出庫"], dates.map((d, i) => [d, fmt(inbound[i]), fmt(outbound[i])]), [1, 2]);
+}
+
+// ---------------------------------------------------------------- ERP 比對（水平堆疊）
+function renderRecon() {
+  const rows = DATA.recon.by_wh, L = DATA.status_labels;
+  const k = DATA.kpi;
+  $("recon-sub").textContent = rows.length
+    ? `${DATA.as_of} 當日有回報的 ${rows.length} 家倉庫，共 ${fmt(k.items_compared)} 個料號；缺件倉庫不納入比對`
+    : "尚無比對結果";
+  legend("recon-legend", STATUS_ORDER.map(s => ({ label: L[s], color: statusColor(s) })));
+  const rowH = 26, gapY = 14, M = { t: 4, r: 12, b: 4, l: 120 }, W = 560;
+  const H = M.t + M.b + rows.length * (rowH + gapY) - gapY;
+  const box = $("recon"), svg = el("svg", { viewBox: `0 0 ${W} ${Math.max(H, 40)}`, role: "img", "aria-label": "各倉 ERP 比對結果堆疊長條圖" }, box);
+  const max = Math.max(...rows.map(r => STATUS_ORDER.reduce((a, s) => a + r[s], 0)), 1);
+  const unit = (W - M.l - M.r) / max;
+  const tip = tipFor(box);
+  rows.forEach((r, i) => {
+    const y0 = M.t + i * (rowH + gapY);
+    el("text", { x: M.l - 10, y: y0 + rowH / 2 + 4, "text-anchor": "end", style: "fill:var(--text-primary);font-size:12px" }, svg)
+      .textContent = `${r.code} ${r.name}`;
+    const present = STATUS_ORDER.filter(s => r[s] > 0);
+    let x0 = M.l;
+    present.forEach((s, j) => {
+      const w = r[s] * unit - (j < present.length - 1 ? 2 : 0);
+      const last = j === present.length - 1;
+      const seg = el("path", { d: last ? rightRounded(x0, y0, w, rowH, 4) : `M${x0},${y0}h${w}v${rowH}h${-w}Z`, fill: statusColor(s) }, svg);
+      if (w > 22) {
+        el("text", { x: x0 + w / 2, y: y0 + rowH / 2 + 4, "text-anchor": "middle",
+          style: `fill:${s === "wh_only" ? "#0b0b0b" : "#fff"};font-size:11.5px;font-weight:600;pointer-events:none` }, svg).textContent = r[s];
+      }
+      seg.addEventListener("pointermove", e => {
+        const b = box.getBoundingClientRect();
+        seg.setAttribute("opacity", 0.85);
+        tip.show(`<div class="t">${esc(r.code)} ${esc(r.name)}</div><div class="r"><span><b style="background:${statusColor(s)}"></b>${L[s]}</span><span>${r[s]} 個料號</span></div>`,
+          e.clientX - b.left, e.clientY - b.top);
+      });
+      seg.addEventListener("pointerleave", () => { seg.removeAttribute("opacity"); tip.hide(); });
+      x0 += r[s] * unit;
+    });
+  });
+  table("recon-table", ["倉庫", ...STATUS_ORDER.map(s => L[s])],
+    rows.map(r => [`${esc(r.code)} ${esc(r.name)}`, ...STATUS_ORDER.map(s => r[s])]), [1, 2, 3, 4]);
+}
+
+// ---------------------------------------------------------------- 差異明細（篩選）
+function renderDiff() {
+  const rows = DATA.recon.rows, L = DATA.status_labels;
+  for (const s of STATUS_ORDER.slice(1)) $("f-status").insertAdjacentHTML("beforeend", `<option value="${s}">${L[s]}</option>`);
+  for (const c of [...new Set(rows.map(r => r.warehouse))]) $("f-wh").insertAdjacentHTML("beforeend", `<option>${esc(c)}</option>`);
+  const draw = () => {
+    const st = $("f-status").value, wh = $("f-wh").value, q = $("f-q").value.trim().toUpperCase().replace(/[^0-9A-Z]/g, "");
+    const shown = rows.filter(r => (!st || r.status === st) && (!wh || r.warehouse === wh) &&
+      (!q || r.item_no.toUpperCase().replace(/[^0-9A-Z]/g, "").includes(q)));
+    table("diff-table", ["倉庫", "料號", "倉庫數量", "ERP 數量", "差異", "結果"], shown.map(r => [
+      esc(r.warehouse), esc(r.item_no), fmt(r.wh_qty), fmt(r.erp_qty), fmtSigned(r.diff),
+      `<span class="state"><b style="width:8px;height:8px;border-radius:2px;display:inline-block;background:${statusColor(r.status)}"></b>${L[r.status]}</span>`]),
+      [2, 3, 4]);
+  };
+  ["f-status", "f-wh", "f-q"].forEach(id => $(id).addEventListener("input", draw));
+  draw();
+}
+
+function renderLists() {
+  table("unknown", ["寄件者", "主旨", "報表日期"], DATA.unknown.map(u => [esc(u.sender), esc(u.subject), esc(u.report_date)]));
+  table("issues", ["倉庫", "報表日期", "工作表", "問題"], DATA.issues.map(i => [esc(i.warehouse), esc(i.report_date), esc(i.sheet || "—"), esc(i.message)]));
+}
+
+renderHeader();
+if (DATA.as_of) {
+  renderArrivals(); renderTrend(); renderFlow(); renderRecon(); renderDiff(); renderLists();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,36 @@
+# 欄位別名：各倉庫報表的標題 → 統一 Schema 欄位。
+#
+# 比對前標題與別名都會先正規化：全形轉半形、簡體轉繁體、轉小寫、
+# 去除空白與標點。所以「物料编号」「物料編號」「Part No.」「part no」都能直接寫。
+# 新倉庫格式不同時，多半只要在這裡加別名，不必改程式。
+
+[common]
+item_no          = ["料號", "品號", "物料編號", "產品編號", "料品編號", "part no", "part number", "pn", "sku", "item no"]
+customer_item_no = ["客戶料號", "客戶品號", "customer part no", "cust pn"]
+customer         = ["客戶", "客戶名稱", "貨主", "customer", "owner"]
+lot_no           = ["批號", "批次", "批次號", "lot", "lot no", "lot code"]
+
+[inbound]
+qty      = ["數量", "入庫數量", "實收數量", "收貨數量", "qty", "quantity", "received qty"]
+txn_date = ["日期", "入庫日期", "收貨日期", "進倉日期", "date", "receipt date"]
+doc_no   = ["單號", "入庫單號", "收貨單號", "進倉單號", "asn no", "doc no"]
+
+[outbound]
+qty      = ["數量", "出庫數量", "發貨數量", "出貨數量", "qty", "quantity", "shipped qty"]
+txn_date = ["日期", "出庫日期", "發貨日期", "出貨日期", "date", "ship date"]
+doc_no   = ["單號", "出庫單號", "發貨單號", "出貨單號", "order no", "doc no"]
+ship_to  = ["收貨單位", "收貨人", "送貨對象", "ship to", "consignee"]
+
+[stock]
+qty          = ["數量", "庫存數量", "現存量", "良品", "qty", "on hand", "good"]
+inbound_date = ["入庫日期", "進倉日期", "首次入庫日", "inbound date"]
+
+# 工作表（或 CSV 檔名）含下列關鍵字時，判定為對應的報表種類。
+[sheet_keywords]
+inbound  = ["入庫", "進貨", "收貨", "inbound", "receipt", "receiving"]
+outbound = ["出庫", "出貨", "發貨", "outbound", "shipment", "shipping"]
+stock    = ["庫存", "存貨", "stock", "inventory", "onhand"]
+
+# 料號欄出現這些字的列視為合計列，不匯入。
+[skip_rows]
+words = ["合計", "小計", "總計", "total", "subtotal"]
